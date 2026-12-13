@@ -1,0 +1,21 @@
+.lesson{padding:var(--s10) 0;scroll-margin-top:var(--s6)}
+.lesson>h3{font-size:var(--h2);margin-bottom:var(--s6)}
+.lesson h4{margin-top:var(--s6);font-size:var(--h4)}
+.lesson-intro{font-size:var(--h4)}
+.lesson-nav{display:flex;flex-wrap:wrap;gap:var(--s2);padding:var(--s4) 0;border-block:1px solid var(--line)}
+.lesson-nav button{font-size:var(--body);text-align:left;padding:var(--s2) var(--s3)}
+.lesson-source-guide{font-size:var(--small)}
+.term-list{margin:var(--s4) 0 var(--s8);border-top:1px solid var(--line)}
+.term-list>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:var(--s4);padding:var(--s4) 0;border-bottom:1px solid var(--line)}
+.term-list dt{font-weight:700;color:var(--accent)}
+.term-list dd{margin:0;line-height:1.9}
+.worked-example{padding:var(--s6);background:var(--wash);border-radius:var(--radius);margin:var(--s8) 0}
+.worked-example h4{margin-top:0}.worked-example ol,.code-steps{padding-left:var(--s6)}
+.worked-example li,.code-steps li{margin-bottom:var(--s3);padding-left:var(--s2)}
+.example-result{border-top:1px solid var(--line);padding-top:var(--s4);margin-bottom:0}.example-result strong{display:block;margin-bottom:var(--s2)}
+.lesson-table table{font-size:var(--body)}.lesson-table th[scope=row]{background:var(--bg)}
+.lesson-caution{margin:var(--s6) 0;padding:var(--s4);background:var(--warnbg);color:var(--warn);border-radius:var(--radius)}
+.lesson-caution h4{margin-top:0}.lesson-caution p{margin-bottom:0}
+.lesson-takeaway{padding-block:var(--s4);border-block:1px solid var(--line)}
+.lesson .sources{margin-bottom:0}
+@media(max-width:600px){.term-list>div{grid-template-columns:1fr;gap:var(--s2)}.lesson>h3{font-size:var(--h3)}.worked-example{padding:var(--s4)}.lesson-table table{min-width:0}.lesson-table thead{display:none}.lesson-table table,.lesson-table tbody,.lesson-table tr,.lesson-table th,.lesson-table td{display:block;width:100%}.lesson-table tr{padding:var(--s3) 0;border-bottom:1px solid var(--line)}.lesson-table th,.lesson-table td{border:0}.lesson-table td:nth-child(2):before{content:'뜻 · ';font-weight:700}.lesson-table td:nth-child(3):before{content:'판단 기준 · ';font-weight:700}.lesson-nav{gap:0}.lesson-nav button{width:100%}.lesson-intro{font-size:var(--body)}}

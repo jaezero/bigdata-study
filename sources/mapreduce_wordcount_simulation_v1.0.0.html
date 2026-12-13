@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hadoop WordCount MapReduce 동작 원리 시뮬레이션</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f6fb; --card:#fff; --ink:#0f172a; --ink2:#334155; --muted:#64748b; --line:#e2e8f0; --line2:#cbd5e1;
+  --m0:#2563eb; --m0bg:#eff6ff; --m1:#0891b2; --m1bg:#ecfeff;
+  --p0:#d97706; --p0bg:#fffbeb; --p1:#7c3aed; --p1bg:#f5f3ff;
+  --sh:#7c3aed; --rd:#16a34a; --rdbg:#f0fdf4; --red:#dc2626; --hl:#fde047;
+  --sans:'Noto Sans KR','Noto Sans CJK KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+  --mono:'JetBrains Mono','D2Coding',Consolas,'Noto Sans Mono CJK KR',monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1760px;margin:0 auto;padding:28px 24px 60px}
+header h1{margin:0 0 6px;font-size:28px;font-weight:900;letter-spacing:-.02em}
+header p{margin:0;color:var(--ink2);font-size:15px;line-height:1.6}
+.cmd{margin-top:14px;background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px 16px;font:12.5px/1.65 var(--mono);overflow-x:auto;white-space:pre}
+.cmd .c{color:#94a3b8}.cmd .k{color:#7dd3fc}.cmd .s{color:#fcd34d}
+section.block{margin-top:28px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 22px 24px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+section.block>h2{margin:0 0 4px;font-size:20px;font-weight:800}
+section.block>.lead{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.6}
+.ov-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
+#ov{display:block;width:100%;min-width:1200px;height:auto}
+#ov text{font-family:var(--sans)}
+#ov .mono{font-family:var(--mono)}
+
+/* ---------- controls ---------- */
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;background:#f8fafc;border:1px solid var(--line);border-radius:14px;position:sticky;top:0;z-index:20}
+.btn{font:600 14px var(--sans);border:1px solid var(--line2);background:#fff;color:var(--ink);border-radius:10px;padding:8px 14px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.btn:hover{border-color:var(--ink2)}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.primary:hover{background:#1e293b}
+.ctl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
+.ctl select,.ctl input[type=range]{font:13px var(--sans)}
+.ctl select{padding:6px 8px;border-radius:8px;border:1px solid var(--line2);background:#fff}
+.sep{width:1px;height:26px;background:var(--line2)}
+.phasebar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:14px 0 12px}
+.ph{font-size:12.5px;font-weight:600;color:var(--muted);background:#f1f5f9;border-radius:9px;padding:8px 10px;border:1px solid transparent;transition:all .25s}
+.ph b{display:block;font-size:11px;font-weight:700;opacity:.7}
+.ph.on{background:var(--ink);color:#fff}
+.ph.done{background:#e2e8f0;color:var(--ink2)}
+.narr{display:flex;gap:12px;align-items:flex-start;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 14px;font-size:14.5px;line-height:1.6;min-height:52px}
+.narr .tag{flex:none;font:700 11px var(--sans);background:#f59e0b;color:#fff;border-radius:6px;padding:3px 7px;margin-top:2px}
+.narr code{font-family:var(--mono);background:#fef3c7;padding:0 4px;border-radius:4px;font-size:13px}
+
+/* ---------- sim grid ---------- */
+.sim-scroll{overflow-x:auto;margin-top:14px;padding-bottom:6px}
+.sim{display:grid;grid-template-columns:300px 340px 350px 230px 330px;gap:14px;min-width:1610px;align-items:start}
+.col{background:#fafbfd;border:1px solid var(--line);border-radius:14px;padding:12px;min-height:520px}
+.col>h3{margin:0 0 10px;font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:8px}
+.col>h3 .n{width:24px;height:24px;border-radius:7px;display:inline-grid;place-items:center;color:#fff;font-size:13px}
+.lbl{font-size:11.5px;font-weight:700;color:var(--muted);margin:10px 0 5px;letter-spacing:.01em}
+.file{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:12px/1.5 var(--mono);color:var(--ink2)}
+.nodes{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.node{font:700 10.5px var(--mono);padding:2px 7px;border-radius:999px;background:#e2e8f0;color:var(--ink2)}
+.node.on{background:var(--rd);color:#fff}
+.split{border:1.5px solid;border-radius:10px;margin-top:10px;overflow:hidden;background:#fff}
+.split.s0{border-color:var(--m0)}.split.s1{border-color:var(--m1)}
+.split-h{font:700 11.5px var(--sans);padding:6px 9px;color:#fff;display:flex;justify-content:space-between}
+.s0 .split-h{background:var(--m0)}.s1 .split-h{background:var(--m1)}
+.ln{display:flex;gap:7px;padding:4px 8px;font:11.8px/1.45 var(--mono);border-top:1px solid #f1f5f9;transition:background .2s}
+.ln .no{color:#94a3b8;width:16px;flex:none;text-align:right}
+.ln.cur{background:#fef9c3}
+.ln.read{color:#94a3b8}
+.w{border-radius:3px;cursor:pointer;transition:background .15s}
+.w.on{background:var(--hl);color:var(--ink)}
+.w.used{text-decoration:underline;text-decoration-color:#cbd5e1;text-underline-offset:3px}
+
+.task{border:1.5px solid;border-radius:12px;background:#fff;margin-bottom:12px;overflow:hidden}
+.task.m0{border-color:var(--m0)}.task.m1{border-color:var(--m1)}
+.task-h{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font:800 12.5px var(--sans);color:#fff}
+.m0 .task-h{background:var(--m0)}.m1 .task-h{background:var(--m1)}
+.task-h small{font:500 10px var(--mono);opacity:.85;display:block}
+.st{font:700 10.5px var(--sans);background:rgba(255,255,255,.22);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.task .body{padding:6px 10px 10px}
+.curline{font:11.5px/1.4 var(--mono);background:#f8fafc;border:1px dashed var(--line2);border-radius:8px;padding:5px 7px;min-height:26px;color:var(--ink2)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;min-height:28px;align-content:flex-start}
+.mout{border:1px solid var(--line);border-radius:9px;padding:6px;background:#fcfcfd;min-height:40px}
+.seg{border-radius:8px;padding:5px;margin-top:5px}
+.seg:first-child{margin-top:0}
+.seg[data-p="0"]{background:var(--p0bg);border:1px solid #fde68a}
+.seg[data-p="1"]{background:var(--p1bg);border:1px solid #ddd6fe}
+.seg-h{font:700 10.5px var(--sans);margin-bottom:4px;display:flex;justify-content:space-between}
+.seg[data-p="0"] .seg-h{color:#b45309}.seg[data-p="1"] .seg-h{color:#6d28d9}
+.disk{font:10.5px var(--mono);color:var(--muted);margin-top:5px;word-break:break-all}
+
+.chip{display:inline-flex;align-items:center;gap:5px;font:600 11px/1 var(--mono);padding:4px 6px 4px 6px;border-radius:6px;background:#fff;border:1px solid var(--line2);color:var(--ink);white-space:nowrap;cursor:pointer;will-change:transform}
+.chip i{font-style:normal;color:#fff;border-radius:4px;padding:1px 4px;font-size:10px}
+.chip.m0{border-color:#93c5fd}.chip.m0 i{background:var(--m0)}
+.chip.m1{border-color:#67e8f9}.chip.m1 i{background:var(--m1)}
+.chip[data-p="0"]{box-shadow:inset 3px 0 0 var(--p0)}
+.chip[data-p="1"]{box-shadow:inset 3px 0 0 var(--p1)}
+.chip.fetched{opacity:.32}
+.chip.cur{outline:2.5px solid var(--hl);outline-offset:1px;transform:scale(1.12)}
+.chip.consumed{opacity:.35}
+.ghost{position:fixed;z-index:999;pointer-events:none;margin:0;box-shadow:0 6px 18px rgba(15,23,42,.25)!important}
+.tr{outline:2.5px solid var(--red)!important;outline-offset:1px}
+.w.tr{background:#fee2e2}
+
+.rtask{border:1.5px solid var(--sh);border-radius:12px;background:#fff;margin-bottom:12px;overflow:hidden}
+.rtask .task-h{background:var(--sh)}
+.fetch{display:grid;gap:6px}
+.fseg{border:1px dashed var(--line2);border-radius:8px;padding:5px}
+.fseg .seg-h{color:var(--ink2)}
+.groups{display:flex;flex-wrap:wrap;gap:5px}
+.grp{display:inline-flex;align-items:center;gap:3px;background:#f8fafc;border:1px solid var(--line2);border-radius:8px;padding:3px 4px 3px 7px}
+.grp>b{font:700 11px var(--mono);margin-right:2px}
+.grp .chip{padding:3px 4px;gap:0}
+.grp .chip b{display:none}
+.grp.cur{background:#fef9c3;border-color:#facc15}
+.grp.done{opacity:.55}
+
+.rcard{border:1.5px solid var(--rd);border-radius:12px;background:#fff;margin-bottom:12px;overflow:hidden}
+.rcard .task-h{background:var(--rd)}
+.kv{display:grid;grid-template-columns:70px 1fr;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid #f1f5f9;font-size:12px}
+.kv span{color:var(--muted);font-weight:600}
+.kv code{font:600 12px var(--mono);background:#f8fafc;border-radius:5px;padding:3px 6px;min-height:22px;transition:background .25s}
+.kv code.flash{background:#fef08a}
+
+.tree{font:12px/1.55 var(--mono);color:var(--ink2)}
+.tree .d{font-weight:700;color:var(--ink)}
+.tree .i1{padding-left:14px}.tree .i2{padding-left:28px}
+.tree .gone{text-decoration:line-through;color:#cbd5e1}
+.pfile{border:1.5px solid var(--rd);border-radius:10px;margin:6px 0 8px;background:#fff;overflow:hidden}
+.pfile .ph2{background:var(--rdbg);color:#166534;font:700 11px var(--mono);padding:5px 8px;word-break:break-all;transition:background .4s}
+.pfile .ph2.final{background:var(--rd);color:#fff}
+.prows{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;padding:5px 8px;min-height:30px}
+.orow{display:flex;justify-content:space-between;font:11.5px/1.6 var(--mono);border-bottom:1px dotted #e2e8f0;cursor:pointer}
+.orow span{font-weight:700;color:var(--rd)}
+.orow.new{animation:pop .6s}
+@keyframes pop{from{background:#fef08a}to{background:transparent}}
+.succ{display:none;color:var(--rd);font-weight:700}
+.verify{margin-top:10px;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.6;display:none}
+.verify.pass{display:block;background:var(--rdbg);border:1px solid #bbf7d0;color:#166534}
+.verify.fail{display:block;background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.verify code{font-family:var(--mono)}
+
+/* ---------- code panel ---------- */
+.codegrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px}
+.codebox{background:#0f172a;border-radius:12px;overflow:hidden}
+.codebox .hd{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#1e293b;color:#e2e8f0;font:700 12.5px var(--mono)}
+.codebox .hd span{font:600 11px var(--sans);color:#94a3b8}
+.code{margin:0;padding:8px 0;font:12.5px/1.75 var(--mono);color:#cbd5e1}
+.cl{display:flex;padding:0 12px;border-left:3px solid transparent;transition:background .15s}
+.cl .nn{width:22px;color:#475569;flex:none;text-align:right;margin-right:12px}
+.cl.on{background:rgba(250,204,21,.18);border-left-color:#facc15;color:#fff}
+.cl .tg:empty{display:none}
+.cl .tg{margin-left:auto;font:700 10px var(--sans);padding:1px 6px;border-radius:5px;color:#fff;align-self:center}
+.vars{padding:8px 12px 12px;border-top:1px solid #1e293b;font:12px/1.7 var(--mono);color:#e2e8f0}
+.vars b{color:#7dd3fc;font-weight:600}
+.notes{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.65;color:var(--ink2)}
+.notes h4{margin:0 0 6px;font-size:13.5px;color:var(--ink)}
+.notes ol{margin:0;padding-left:18px}
+.notes code{font-family:var(--mono);font-size:12px;background:#f1f5f9;padding:0 4px;border-radius:4px}
+.log{margin-top:10px;max-height:170px;overflow:auto;font-size:12.5px;line-height:1.6;color:var(--ink2);border-top:1px solid var(--line);padding-top:8px}
+.log div{padding:2px 0;border-bottom:1px dashed #f1f5f9}
+.log div:first-child{color:var(--ink);font-weight:600}
+
+table.ref{width:100%;border-collapse:collapse;font-size:13px}
+table.ref th,table.ref td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;line-height:1.55}
+table.ref th{background:#f8fafc;font-weight:700;color:var(--ink2)}
+table.ref code{font-family:var(--mono);font-size:12px;background:#f1f5f9;padding:1px 5px;border-radius:4px}
+.hint{font-size:12.5px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Hadoop Streaming WordCount — Map · Shuffle · Reduce 동작 원리</h1>
+  <p>강의자료 「하둡설치」의 실습 코드(<code>ten-sentences.txt</code>, <code>wordcount_mapper.py</code>, <code>reducer.py</code>, <code>verify-windows.sh</code>)를 그대로 사용하여, 입력 단어가 Map → Shuffle·Sort → Reduce를 거쳐 HDFS 출력 폴더의 <code>part-00000</code>에 저장되기까지의 과정을 재현한다.</p>
+  <div class="cmd"><span class="c"># verify-windows.sh 안의 실제 작업 제출 명령 (hdfs1 컨테이너, hadoop 계정)</span>
+<span class="k">hadoop jar</span> /opt/hadoop/share/hadoop/tools/lib/hadoop-streaming-*.jar \
+  -D mapreduce.job.name=<span class="s">ten-sentence-wordcount</span> \
+  -files /opt/hadoop/lab/jobs/wordcount_mapper.py,/opt/hadoop/lab/jobs/reducer.py \
+  -mapper <span class="s">'python3 wordcount_mapper.py'</span> -reducer <span class="s">'python3 reducer.py'</span> \
+  -input <span class="s">/lab/ten-sentences-$run_id/input.txt</span> -output <span class="s">/lab/wordcount-$run_id</span>
+<span class="k">hdfs dfs -cat</span> /lab/wordcount-$run_id/part-00000      <span class="c"># grep 'hadoop\t4', 'the\t5' → PASS</span></div>
+</header>
+
+<!-- ================= 1. Overview ================= -->
+<section class="block" id="overview">
+  <h2>1. 동작 원리 한눈에 보기</h2>
+  <p class="lead">기본 설정에서 368바이트 입력 파일은 split 2개로 나뉘어 Map Task 2개가 병렬 처리하고, Reduce Task 1개가 결과를 <code>part-00000</code> 하나로 저장한다. 아래 띠는 <b>hadoop</b>과 <b>the</b> 두 단어가 각 단계를 지나는 경로를 추적한 것이다.</p>
+  <div class="ov-scroll"><svg id="ov" viewBox="0 0 1800 980" xmlns="http://www.w3.org/2000/svg"></svg></div>
+</section>
+
+<!-- ================= 2. Simulation ================= -->
+<section class="block" id="sim">
+  <h2>2. 단계별 시뮬레이션</h2>
+  <p class="lead">▶ 재생 또는 ⏭ 한 단계로 진행한다. 단어 칩을 클릭하면 입력 줄부터 출력 행까지 같은 키가 모두 빨간 테두리로 표시된다. Reduce 수를 2로 바꾸면 HashPartitioner가 키를 두 Reducer로 나누고 출력 파일이 <code>part-00000</code>, <code>part-00001</code> 두 개가 된다.</p>
+
+  <div class="controls">
+    <button class="btn" id="bReset">⏮ 처음부터</button>
+    <button class="btn primary" id="bPlay">▶ 재생</button>
+    <button class="btn" id="bStep">⏭ 한 단계</button>
+    <button class="btn" id="bEnd">⏩ 끝까지</button>
+    <div class="sep"></div>
+    <label class="ctl">속도 <input type="range" id="speed" min="0.25" max="4" step="0.25" value="1.5"><b id="spv">1.5×</b></label>
+    <label class="ctl"><input type="checkbox" id="stopPhase" checked> 단계마다 멈춤</label>
+    <div class="sep"></div>
+    <label class="ctl">Mapper
+      <select id="selMapper">
+        <option value="norm" selected>wordcount_mapper.py (소문자·영문만)</option>
+        <option value="basic">mapper.py (공백 분리)</option>
+      </select></label>
+    <label class="ctl">Reduce 수
+      <select id="selR">
+        <option value="1" selected>1 (실습 기본값)</option>
+        <option value="2">2 (파티셔닝 비교)</option>
+      </select></label>
+    <button class="btn" id="bClear" title="단어 추적 해제">✕ 추적 해제</button>
+  </div>
+
+  <div class="phasebar" id="phasebar"></div>
+  <div class="narr"><span class="tag" id="narrTag">준비</span><div id="narr">▶ 재생을 누르면 작업이 시작된다.</div></div>
+
+  <div class="sim-scroll">
+    <div class="sim">
+      <div class="col" id="cIn"><h3><span class="n" style="background:#334155">1</span>HDFS 입력 · Input Split</h3><div id="inBody"></div></div>
+      <div class="col" id="cMap"><h3><span class="n" style="background:var(--m0)">2</span>Map Task · 파티션 · 정렬 · Spill</h3><div id="mapBody"></div></div>
+      <div class="col" id="cSh"><h3><span class="n" style="background:var(--sh)">3</span>Shuffle (fetch) · Merge · Group</h3><div id="shBody"></div></div>
+      <div class="col" id="cRd"><h3><span class="n" style="background:var(--rd)">4</span>Reduce · reducer.py</h3><div id="rdBody"></div></div>
+      <div class="col" id="cOut"><h3><span class="n" style="background:#166534">5</span>HDFS 출력 폴더</h3><div id="outBody"></div></div>
+    </div>
+  </div>
+
+  <div class="codegrid">
+    <div class="codebox"><div class="hd" id="mapName">wordcount_mapper.py <span>Map Task에서 실행</span></div><pre class="code" id="codeMap"></pre><div class="vars" id="varsMap"></div></div>
+    <div class="codebox"><div class="hd">reducer.py <span>Reduce Task에서 실행</span></div><pre class="code" id="codeRed"></pre><div class="vars" id="varsRed"></div></div>
+    <div class="notes">
+      <h4>Shuffle·Sort는 Python 코드가 아니다</h4>
+      <ol>
+        <li>Mapper는 <code>단어\t1</code>을 stdout으로 출력할 뿐이며, 합계를 계산하지 않는다.</li>
+        <li>파티션 결정, 키 정렬, 로컬 디스크 spill, 노드 간 전송(fetch), 병합(merge)은 Hadoop 프레임워크가 수행한다. 로컬 시험의 <code>| sort |</code>가 이 단계를 대신한다.</li>
+        <li>Reducer는 같은 키가 <b>연속으로</b> 들어온다는 전제에서 <code>previous</code>와 비교하며 누적한다. 키가 바뀌는 순간 이전 키의 합계를 출력한다.</li>
+      </ol>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 3. Reference ================= -->
+<section class="block">
+  <h2>3. 시뮬레이션의 설정 근거</h2>
+  <p class="lead">실습 설정 파일과 Hadoop 3.4 기본값을 기준으로 하였다. 노드 배치처럼 실행마다 달라지는 요소는 표시하지 않았다.</p>
+  <table class="ref">
+    <tr><th style="width:190px">항목</th><th style="width:330px">시뮬레이션 값</th><th>근거·확인 방법</th></tr>
+    <tr><td>입력 파일</td><td><code>input.txt</code> 10행, 368 B, HDFS 블록 1개</td><td><code>ten-sentences.txt</code>를 <code>hdfs dfs -put</code>으로 적재. <code>dfs.blocksize</code> 128 MB보다 작으므로 블록 1개, <code>dfs.replication</code>=3이므로 hdfs1·hdfs2·hdfs3에 복제본 3개</td></tr>
+    <tr><td>Map Task 수</td><td>2 (split 0: 0–183 B → 1~6행, split 1: 184–367 B → 7~10행)</td><td>Streaming은 구 API <code>mapred.TextInputFormat</code>을 사용하며 split 크기 = 파일 크기 ÷ <code>mapreduce.job.maps</code>(기본 2). 184 B 경계에 걸친 6행은 split 0이 끝까지 읽고, split 1은 첫 부분 줄을 건너뛰고 7행부터 읽는다. 작업 로그의 <code>number of splits:2</code>, <code>Launched map tasks=2</code>로 확인할 수 있다.</td></tr>
+    <tr><td>Reduce Task 수</td><td>1 → <code>part-00000</code> 1개</td><td><code>mapreduce.job.reduces</code> 기본값 1. 검증 스크립트도 <code>part-00000</code>만 읽는다. 2는 파티셔닝을 비교하기 위한 교육용 선택지이다.</td></tr>
+    <tr><td>파티셔너</td><td><code>(hash(key) &amp; 0x7fffffff) % R</code></td><td>기본 <code>HashPartitioner</code>. Streaming 키는 <code>Text</code>이며 <code>Text.hashCode()</code>(초깃값 1, 바이트마다 31×h + b)를 그대로 계산하였다.</td></tr>
+    <tr><td>Combiner</td><td>없음</td><td><code>-combiner</code> 옵션이 없으므로 같은 키의 <code>1</code>이 합쳐지지 않은 채 전송된다.</td></tr>
+    <tr><td>Map 출력 위치</td><td>NodeManager 로컬 디스크 <code>/data/yarn/local/…/file.out</code></td><td><code>yarn.nodemanager.local-dirs</code>=<code>/data/yarn/local</code>. Map 출력은 HDFS가 아니라 로컬 디스크에 저장된다.</td></tr>
+    <tr><td>Shuffle 전송</td><td>Reduce Task가 각 Map 노드에서 HTTP fetch</td><td><code>yarn.nodemanager.aux-services</code>=<code>mapreduce_shuffle</code> (ShuffleHandler)</td></tr>
+    <tr><td>최종 출력</td><td><code>/lab/wordcount-$run_id/part-00000</code>, <code>_SUCCESS</code></td><td>Reduce 출력은 <code>_temporary</code> 아래 attempt 디렉터리에 먼저 쓰이고, 작업 커밋 시 최종 경로로 이동한다. HDFS에 저장되므로 복제 계수 3이 적용된다.</td></tr>
+  </table>
+</section>
+</div>
+
+<script>
+/* =====================================================================
+   DATA — 강의자료의 ten-sentences.txt 원문
+   ===================================================================== */
+const LINES = [
+ "Hadoop stores data across three nodes.",
+ "Docker starts each Hadoop node.",
+ "The NameNode tracks every file block.",
+ "Each DataNode stores a file block.",
+ "Hadoop copies blocks across DataNodes.",
+ "MapReduce counts words in sentences.",
+ "The mapper emits one count per word.",
+ "The reducer adds counts for each word.",
+ "YARN schedules the MapReduce job.",
+ "The browser shows Hadoop job results."
+];
+const enc = new TextEncoder();
+const STARTS = []; let TOTAL = 0;
+for (const l of LINES){ STARTS.push(TOTAL); TOTAL += enc.encode(l).length + 1; }
+
+/* 구 API FileInputFormat.getSplits: goalSize = total / numSplits(2), SPLIT_SLOP 1.1 */
+function computeSplits(){
+  const goal = Math.floor(TOTAL/2), blk = 134217728, size = Math.max(1, Math.min(goal, blk));
+  const out=[]; let off=0, rem=TOTAL;
+  while (rem/size > 1.1){ out.push([off, off+size]); off+=size; rem-=size; }
+  if (rem>0) out.push([off, off+rem]);
+  /* LineRecordReader: start>0이면 첫 (부분) 줄을 건너뜀, pos <= end 인 동안 줄을 읽음 */
+  return out.map(([s,e],i)=>({id:i, start:s, end:e,
+     lines: STARTS.map((st,k)=>k).filter(k => (s===0 ? true : STARTS[k] > s) && STARTS[k] <= e)}));
+}
+const SPLITS = computeSplits();
+
+function textHash(s){ let h=1; for (const b of enc.encode(s)) h = (Math.imul(31,h) + b) | 0; return h; }
+function partOf(key,R){ return (textHash(key) & 0x7fffffff) % R; }
+function tokenRe(mode){ return mode==='norm' ? /[A-Za-z]+/g : /\S+/g; }
+function keyOf(tok,mode){ return mode==='norm' ? tok.toLowerCase() : tok; }
+function tokensOf(line,mode){ return (line.match(tokenRe(mode))||[]).map(t=>keyOf(t,mode)); }
+const cmp = (a,b)=> a<b?-1:a>b?1:0;   /* ASCII → 바이트 순 비교와 동일 */
+
+/* =====================================================================
+   OVERVIEW SVG (데이터에서 직접 계산)
+   ===================================================================== */
+const NS='http://www.w3.org/2000/svg';
+function E(tag, attrs, parent, txt){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; parent&&parent.appendChild(e); return e; }
+function T(p,x,y,s,o={}){ return E('text',Object.assign({x,y,'font-size':o.size||13,'font-weight':o.w||400,fill:o.fill||'#334155','text-anchor':o.anchor||'start',class:o.mono?'mono':''},o.attrs||{}),p,s); }
+function Rr(p,x,y,w,h,o={}){ return E('rect',{x,y,width:w,height:h,rx:o.rx??10,fill:o.fill||'#fff',stroke:o.stroke||'#cbd5e1','stroke-width':o.sw||1.2},p); }
+function arrow(p,x1,y1,x2,y2,color='#94a3b8',w=2.4,dash){ return E('line',{x1,y1,x2,y2,stroke:color,'stroke-width':w,'marker-end':'url(#ah-'+color.replace('#','')+')', 'stroke-dasharray':dash||''},p); }
+function marker(defs,color){ const m=E('marker',{id:'ah-'+color.replace('#',''),viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs); E('path',{d:'M0,0 L10,5 L0,10 z',fill:color},m); }
+
+function buildOverview(){
+  const s=document.getElementById('ov'); s.innerHTML='';
+  const defs=E('defs',{},s); ['#94a3b8','#2563eb','#0891b2','#d97706','#7c3aed','#16a34a','#dc2626','#475569'].forEach(c=>marker(defs,c));
+  Rr(s,0,0,1800,980,{fill:'#ffffff',stroke:'none',rx:0});
+  T(s,40,52,'Hadoop Streaming WordCount — Map · Shuffle · Reduce 동작 원리',{size:28,w:900,fill:'#0f172a'});
+  T(s,40,84,'입력 ten-sentences.txt (10문장 · 368 B · 단어 58개)   ·   -mapper "python3 wordcount_mapper.py"   ·   -reducer "python3 reducer.py"   ·   Map Task 2 · Reduce Task 1 (기본값)',{size:15,fill:'#475569'});
+
+  /* YARN band */
+  Rr(s,30,104,1740,50,{fill:'#f8fafc',stroke:'#cbd5e1'});
+  Rr(s,44,116,70,26,{fill:'#0f172a',stroke:'none',rx:6}); T(s,79,134,'YARN',{size:13,w:800,fill:'#fff',anchor:'middle'});
+  T(s,126,135,'ResourceManager(hdfs1:8032)가 MRAppMaster를 띄우고, AM이 NodeManager(hdfs1 · hdfs2 · hdfs3)에 Map 컨테이너 2개와 Reduce 컨테이너 1개를 요청한다. 배정 노드는 실행마다 달라진다.',{size:14,fill:'#334155'});
+
+  const X=[30,385,740,1095,1450], W=320, Y=176, H=520;
+  const heads=[['① HDFS 입력 · Input Split','#334155'],['② Map · wordcount_mapper.py','#2563eb'],['③ Map측 파티션 · 정렬 · Spill','#d97706'],['④ Shuffle · Merge · Group','#7c3aed'],['⑤ Reduce · HDFS 출력','#16a34a']];
+  heads.forEach(([h,c],i)=>{ Rr(s,X[i],Y,W,H,{fill:'#fcfcfd',stroke:'#e2e8f0',rx:16}); Rr(s,X[i]+14,Y+14,W-28,36,{fill:c,stroke:'none',rx:9}); T(s,X[i]+W/2,Y+38,h,{size:15,w:800,fill:'#fff',anchor:'middle'}); if(i<4) arrow(s,X[i]+W+3,Y+H/2,X[i+1]-5,Y+H/2,'#475569',3); });
+
+  /* col1 */
+  let x=X[0]+14, w=W-28;
+  Rr(s,x,236,w,84,{fill:'#f8fafc'});
+  T(s,x+12,258,'/lab/ten-sentences-<run_id>/input.txt',{size:12,mono:1,fill:'#0f172a',w:600});
+  T(s,x+12,280,'368 B · 블록 1개 · dfs.replication = 3',{size:12.5});
+  ['hdfs1','hdfs2','hdfs3'].forEach((n,i)=>{ Rr(s,x+12+i*66,291,58,20,{fill:'#16a34a',stroke:'none',rx:10}); T(s,x+41+i*66,305,n,{size:11,w:700,fill:'#fff',anchor:'middle',mono:1}); });
+  const sc=[['#2563eb','#eff6ff'],['#0891b2','#ecfeff']];
+  let yy=334;
+  SPLITS.forEach((sp,i)=>{
+    const h=34+sp.lines.length*19;
+    Rr(s,x,yy,w,h,{fill:sc[i][1],stroke:sc[i][0],sw:1.6});
+    T(s,x+12,yy+21,`split ${i} · byte ${sp.start}–${sp.end-1}  →  Map Task ${i}`,{size:12.5,w:800,fill:sc[i][0]});
+    sp.lines.forEach((k,j)=>T(s,x+12,yy+42+j*19,`${String(k+1).padStart(2,' ')} ${LINES[k]}`,{size:11,mono:1,fill:'#1e293b',attrs:{'xml:space':'preserve'}}));
+    yy+=h+10;
+  });
+  T(s,x+2,yy+12,'경계(184 B)에 걸친 6행은 split 0이 끝까지 읽고,',{size:11.5,fill:'#64748b'});
+  T(s,x+2,yy+29,'split 1은 그다음 줄(7행)부터 읽는다 — LineRecordReader',{size:11.5,fill:'#64748b'});
+
+  /* col2 */
+  x=X[1]+14;
+  const mapOut=SPLITS.map(sp=>sp.lines.flatMap(k=>tokensOf(LINES[k],'norm')));
+  SPLITS.forEach((sp,i)=>{
+    const y0= i===0 ? 236 : 462, c=sc[i];
+    Rr(s,x,y0,w,214,{fill:c[1],stroke:c[0],sw:1.6});
+    T(s,x+12,y0+22,`Map Task ${i}  ·  split ${i}`,{size:14,w:800,fill:c[0]});
+    T(s,x+12,y0+42,'(byte offset, line) → stdin → python3 → stdout',{size:11.5,fill:'#475569'});
+    Rr(s,x+12,y0+52,w-24,44,{fill:'#0f172a',stroke:'none',rx:7});
+    T(s,x+22,y0+70,'for word in re.findall(r"[a-z]+", line.lower()):',{size:10.5,mono:1,fill:'#e2e8f0'});
+    T(s,x+22,y0+87,'    print(f"{word}\\t1")',{size:10.5,mono:1,fill:'#fcd34d',attrs:{'xml:space':'preserve'}});
+    const ex=LINES[sp.lines[0]], toks=tokensOf(ex,'norm');
+    T(s,x+12,y0+116,`${sp.lines[0]+1}행  "${ex}"`,{size:11,mono:1,fill:'#1e293b'});
+    const half=Math.ceil(toks.length/2);
+    T(s,x+12,y0+138,'→ '+toks.slice(0,half).map(t=>t+' 1').join(' · '),{size:11.5,mono:1,fill:c[0],w:700});
+    T(s,x+12,y0+157,'   '+toks.slice(half).map(t=>t+' 1').join(' · '),{size:11.5,mono:1,fill:c[0],w:700,attrs:{'xml:space':'preserve'}});
+    T(s,x+12,y0+190,`출력: (단어, 1) ${mapOut[i].length}개 → 메모리 버퍼`,{size:13,w:800,fill:'#0f172a'});
+  });
+
+  /* col3 */
+  x=X[2]+14;
+  const box3=(y,h,title,sub,mono)=>{ Rr(s,x,y,w,h,{fill:'#fffbeb',stroke:'#f59e0b'}); T(s,x+12,y+22,title,{size:13.5,w:800,fill:'#92400e'}); sub.forEach((t,j)=>T(s,x+12,y+42+j*18,t,{size:11.5,mono:mono&&j===0,fill:'#475569'})); };
+  box3(236,62,'메모리 원형 버퍼',['mapreduce.task.io.sort.mb = 100 MB (기본값)']);
+  arrow(s,x+w/2,299,x+w/2,311,'#d97706',2);
+  box3(312,82,'파티션 결정 · HashPartitioner',['p = (hash(key) & 0x7fffffff) % R','R = 1 이면 모든 키가 P0 → Reduce 0'],true);
+  arrow(s,x+w/2,395,x+w/2,407,'#d97706',2);
+  box3(408,62,'파티션 안에서 키 정렬 (바이트 순)',['Combiner 없음 → 같은 키의 1이 그대로 남는다']);
+  arrow(s,x+w/2,471,x+w/2,483,'#d97706',2);
+  Rr(s,x,484,w,200,{fill:'#fff',stroke:'#f59e0b'});
+  T(s,x+12,505,'Spill → 로컬 디스크 (HDFS 아님)',{size:13.5,w:800,fill:'#92400e'});
+  T(s,x+12,523,'/data/yarn/local/…/output/file.out',{size:10.5,mono:1,fill:'#64748b'});
+  const sorted=mapOut.map(a=>[...a].sort(cmp));
+  const pick=(arr,key)=>{ const r=arr.slice(0,4); r.push('…'); arr.forEach(t=>{ if(t===key) r.push(t); }); r.push('…'); return r; };
+  [pick(sorted[0],'hadoop'),pick(sorted[1],'the')].forEach((rows,i)=>{
+    const cx=x+12+i*148;
+    T(s,cx,545,`M${i} file.out`,{size:11.5,w:800,fill:sc[i][0]});
+    rows.slice(0,9).forEach((t,j)=>T(s,cx,563+j*13.5,t==='…'?'  …':`${t}\t1`.replace('\t','  '),{size:11,mono:1,fill:(t==='hadoop'||t==='the')?'#dc2626':'#334155',w:(t==='hadoop'||t==='the')?700:400,attrs:{'xml:space':'preserve'}}));
+  });
+
+  /* col4 */
+  x=X[3]+14;
+  Rr(s,x,236,w,96,{fill:'#f5f3ff',stroke:'#7c3aed'});
+  T(s,x+12,258,'Shuffle — HTTP fetch',{size:13.5,w:800,fill:'#5b21b6'});
+  ['Reduce Task 0이 각 Map 노드의 ShuffleHandler','(aux-service: mapreduce_shuffle)에 요청하여','M0 · M1의 P0 세그먼트를 가져온다'].forEach((t,j)=>T(s,x+12,278+j*17,t,{size:11.5,fill:'#475569'}));
+  arrow(s,x+w/2,333,x+w/2,345,'#7c3aed',2);
+  Rr(s,x,346,w,62,{fill:'#f5f3ff',stroke:'#7c3aed'});
+  T(s,x+12,368,'Merge Sort',{size:13.5,w:800,fill:'#5b21b6'});
+  T(s,x+12,389,'정렬된 두 세그먼트를 하나의 정렬 스트림으로 병합',{size:11.5,fill:'#475569'});
+  arrow(s,x+w/2,409,x+w/2,421,'#7c3aed',2);
+  Rr(s,x,422,w,262,{fill:'#fff',stroke:'#7c3aed'});
+  T(s,x+12,444,'같은 키가 연속 → 키별 값 목록',{size:13.5,w:800,fill:'#5b21b6'});
+  const src={}; mapOut.forEach((a,m)=>a.forEach(t=>{ (src[t]=src[t]||[]).push(m); }));
+  const showKeys=['a','across','block','each','hadoop','mapreduce','the','word','yarn'];
+  showKeys.forEach((k,j)=>{
+    const y=468+j*23.5; let cx=x+12;
+    T(s,cx,y,k,{size:12,mono:1,w:700,fill:(k==='hadoop'||k==='the')?'#dc2626':'#0f172a'});
+    cx=x+108; T(s,cx,y,'→ [',{size:12,mono:1,fill:'#64748b'}); cx+=30;
+    src[k].forEach((m,q)=>{ E('circle',{cx:cx+6,cy:y-4,r:7.5,fill:sc[m][0]},s); T(s,cx+6,y,'1',{size:10,w:800,fill:'#fff',anchor:'middle',mono:1}); cx+=19; });
+    T(s,cx+1,y,']',{size:12,mono:1,fill:'#64748b'});
+  });
+  E('circle',{cx:x+18,cy:674,r:6,fill:'#2563eb'},s); T(s,x+30,678,'M0에서 온 값',{size:11});
+  E('circle',{cx:x+128,cy:674,r:6,fill:'#0891b2'},s); T(s,x+140,678,'M1에서 온 값',{size:11});
+
+  /* col5 */
+  x=X[4]+14;
+  Rr(s,x,236,w,118,{fill:'#f0fdf4',stroke:'#16a34a'});
+  T(s,x+12,258,'reducer.py (Reduce Task 0)',{size:13.5,w:800,fill:'#166534'});
+  T(s,x+12,280,'stdin: hadoop\\t1 ×4 가 연속으로 들어옴',{size:11.5,mono:1,fill:'#334155'});
+  T(s,x+12,300,'같은 키 → count += int(raw_count)',{size:11.5,fill:'#475569'});
+  T(s,x+12,320,'키가 바뀌는 순간 → print(previous, count)',{size:11.5,fill:'#475569'});
+  T(s,x+12,340,'stdout: hadoop\\t4',{size:11.5,mono:1,w:700,fill:'#dc2626'});
+  arrow(s,x+w/2,355,x+w/2,367,'#16a34a',2);
+  Rr(s,x,368,w,316,{fill:'#fff',stroke:'#16a34a'});
+  T(s,x+12,390,'HDFS 출력 디렉터리',{size:13.5,w:800,fill:'#166534'});
+  T(s,x+12,412,'/lab/wordcount-<run_id>/',{size:12,mono:1,w:700,fill:'#0f172a'});
+  T(s,x+12,431,'├─ _SUCCESS   (작업 커밋 완료 표시)',{size:11.5,mono:1,attrs:{'xml:space':'preserve'}});
+  T(s,x+12,450,'└─ part-00000 (41행 · 복제 3)',{size:11.5,mono:1,attrs:{'xml:space':'preserve'}});
+  const cnt={}; mapOut.flat().forEach(t=>cnt[t]=(cnt[t]||0)+1);
+  const keys=Object.keys(cnt).sort(cmp);
+  const ex=['a','across','adds','block','…','each','…','hadoop','…','the','three','…','yarn'];
+  ex.forEach((k,j)=>{ const y=474+j*14.5; if(k==='…') T(s,x+40,y,'…',{size:11,mono:1,fill:'#94a3b8'}); else { T(s,x+40,y,k,{size:11,mono:1,fill:(k==='hadoop'||k==='the')?'#dc2626':'#334155',w:(k==='hadoop'||k==='the')?700:400}); T(s,x+170,y,String(cnt[k]),{size:11,mono:1,w:700,fill:(k==='hadoop'||k==='the')?'#dc2626':'#16a34a'}); }});
+  ['hdfs1','hdfs2','hdfs3'].forEach((n,i)=>{ Rr(s,x+12+i*66,662,58,20,{fill:'#16a34a',stroke:'none',rx:10}); T(s,x+41+i*66,676,n,{size:11,w:700,fill:'#fff',anchor:'middle',mono:1}); });
+
+  /* trace band */
+  Rr(s,30,716,1740,250,{fill:'#fff7f7',stroke:'#fecaca',rx:16});
+  T(s,50,746,'단어 하나를 따라가기 — 입력 줄에서 part-00000의 한 행이 되기까지',{size:16,w:900,fill:'#991b1b'});
+  const lanes=['hadoop','the'];
+  lanes.forEach((k,li)=>{
+    const y=780+li*94, cx=X.map(v=>v+W/2);
+    const linesBy=SPLITS.map(sp=>sp.lines.filter(n=>tokensOf(LINES[n],'norm').includes(k)).map(n=>n+1));
+    const cBy=mapOut.map(a=>a.filter(t=>t===k).length);
+    const txt=[
+      [`"${k}" 출현 줄`, linesBy.map((ls,i)=>`split ${i}: ${ls.length?ls.join('·')+'행':'없음'}`).join('  /  ')],
+      ['Map 출력', cBy.map((c,i)=>`M${i}: (${k}, 1) ×${c}`).join('  /  ')],
+      ['파티션 · 정렬', `P${partOf(k,1)} · 각 file.out 안에서 연속 배치`],
+      ['Shuffle 후 그룹', `${k} → [${Array(cnt[k]).fill(1).join(', ')}]`],
+      ['part-00000', `${k}\t${cnt[k]}`.replace('\t','   ')]
+    ];
+    txt.forEach(([a,b],i)=>{
+      Rr(s,cx[i]-150,y,300,66,{fill:'#fff',stroke:i===4?'#dc2626':'#fca5a5',sw:i===4?2:1.3,rx:12});
+      T(s,cx[i],y+25,a,{size:12,w:700,fill:'#991b1b',anchor:'middle'});
+      T(s,cx[i],y+48,b,{size:i===4?16:12.5,mono:1,w:700,fill:'#0f172a',anchor:'middle',attrs:{'xml:space':'preserve'}});
+      if(i<4) arrow(s,cx[i]+152,y+33,cx[i+1]-155,y+33,'#dc2626',2.4);
+    });
+  });
+}
+
+/* =====================================================================
+   SIMULATION ENGINE
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+const RESET={reset:true};
+let RUN=0, playing=false, turbo=false, speed=1.5, waiters=[], timer=null;
+let MODE='norm', R=1, trace=null;
+const BASE=650;
+const D=ms=> turbo?0: ms/speed;
+const sleep=ms=> new Promise(r=>setTimeout(r,ms));
+
+function kick(){ if((playing||turbo) && !timer && waiters.length){ timer=setTimeout(release, turbo?0:BASE/speed); } }
+function release(){ clearTimeout(timer); timer=null; const ws=waiters; waiters=[]; ws.forEach(w=>w.res()); }
+function gate(my){ return new Promise((res,rej)=>{ waiters.push({res,rej}); kick(); }).then(()=>{ if(my!==RUN) throw RESET; }); }
+async function phaseGate(my){ if($('stopPhase').checked && !turbo) setPlaying(false); await gate(my); }
+function setPlaying(v){ playing=v; $('bPlay').textContent = v ? '⏸ 일시정지' : '▶ 재생'; if(v) kick(); else { clearTimeout(timer); timer=null; } }
+
+const PHASES=[['①','Input Split'],['②','Map'],['③','파티션·정렬·Spill'],['④','Shuffle (fetch)'],['⑤','Merge·Group'],['⑥','Reduce'],['⑦','Commit·출력']];
+function phase(i){ document.querySelectorAll('.ph').forEach((p,k)=>{ p.className='ph'+(k<i?' done':k===i?' on':''); }); $('narrTag').textContent=PHASES[i]?PHASES[i][0]+' '+PHASES[i][1]:'완료'; }
+function narr(html){ $('narr').innerHTML=html; const d=document.createElement('div'); d.innerHTML=html; $('log').prepend(d); while($('log').children.length>40) $('log').lastChild.remove(); }
+
+/* ---- code panels ---- */
+const MAPCODE={
+ norm:['#!/usr/bin/env python3','import re','import sys','','for line in sys.stdin:','    for word in re.findall(r"[a-z]+", line.lower()):','        print(f"{word}\\t1")'],
+ basic:['#!/usr/bin/env python3','import sys','','for line in sys.stdin:','    for word in line.split():','        print(f"{word}\\t1")']
+};
+MAPCODE.norm[6]='        print(f"{word}\\t1")';
+const RCODE=['#!/usr/bin/env python3','import sys','','previous = None','count = 0','for line in sys.stdin:','    word, raw_count = line.rstrip("\\n").split("\\t", 1)','    if previous is not None and word != previous:','        print(f"{previous}\\t{count}")','        count = 0','    previous = word','    count += int(raw_count)','if previous is not None:','    print(f"{previous}\\t{count}")'];
+const MLINE={norm:{loop:5,word:6,print:7},basic:{loop:4,word:5,print:6}};
+function renderCode(el,lines){ el.innerHTML=lines.map((l,i)=>`<div class="cl" data-n="${i+1}"><span class="nn">${i+1}</span><span>${esc(l)||' '}</span><span class="tg"></span></div>`).join(''); }
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+function hl(el,nums,tag,color){ el.querySelectorAll('.cl').forEach(c=>{ const on=nums.includes(+c.dataset.n); c.classList.toggle('on',on); const t=c.querySelector('.tg'); if(on&&tag){t.textContent=tag;t.style.background=color;} else t.textContent=''; }); }
+const mapVars=[{},{}], redVars=[{},{}];
+function drawVars(){
+  $('varsMap').innerHTML=SPLITS.map((sp,m)=>{const v=mapVars[m]; return `<div><b>Map ${m}</b> line = ${v.line!=null?esc(JSON.stringify(v.line+'\n')):'—'}<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;word = ${v.word!=null?JSON.stringify(v.word):'—'}</div>`;}).join('');
+  $('varsRed').innerHTML=Array.from({length:R},(_,r)=>{const v=redVars[r]; return `<div><b>Reduce ${r}</b> previous = ${v.prev!=null?JSON.stringify(v.prev):'None'} · count = ${v.count??0} · word = ${v.word!=null?JSON.stringify(v.word):'—'}</div>`;}).join('');
+}
+
+/* ---- chips & animation ---- */
+function mkChip(key,m){ const c=document.createElement('span'); c.className='chip m'+m; c.dataset.key=key; c.innerHTML=`<b>${esc(key)}</b><i>1</i>`; if(trace===key) c.classList.add('tr'); return c; }
+async function fly(fromEl,toEl,my){
+  if(turbo||!fromEl){ toEl.style.visibility=''; return; }
+  toEl.style.visibility='hidden';
+  const a=fromEl.getBoundingClientRect(), b=toEl.getBoundingClientRect();
+  const g=toEl.cloneNode(true); g.classList.add('ghost'); g.style.visibility=''; g.style.left=a.left+'px'; g.style.top=a.top+'px';
+  document.body.appendChild(g);
+  try{ await g.animate([{transform:'translate(0,0) scale(1.25)',opacity:.3},{transform:`translate(${b.left-a.left}px,${b.top-a.top}px) scale(1)`,opacity:1}],{duration:D(520),easing:'cubic-bezier(.3,.7,.2,1)'}).finished; }catch(e){}
+  g.remove(); toEl.style.visibility='';
+  if(my!==RUN) throw RESET;
+}
+async function flip(els,mutate,my,stag=12){
+  if(turbo){ mutate(); return; }
+  const first=new Map(els.map(e=>[e,e.getBoundingClientRect()]));
+  mutate();
+  const ps=els.map((e,i)=>{ const f=first.get(e), l=e.getBoundingClientRect(); const dx=f.left-l.left, dy=f.top-l.top; if(!dx&&!dy) return null;
+    return e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:D(900),delay:D(i*stag),easing:'cubic-bezier(.45,.05,.3,1)',fill:'backwards'}).finished.catch(()=>{}); });
+  await Promise.all(ps);
+  if(my!==RUN) throw RESET;
+}
+function applyTrace(){ document.querySelectorAll('[data-key]').forEach(e=>e.classList.toggle('tr', trace!==null && e.dataset.key===trace)); }
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-key]'); if(!t||!t.closest('.sim')) return; trace = trace===t.dataset.key ? null : t.dataset.key; applyTrace(); });
+
+/* ---- build DOM ---- */
+function build(){
+  document.querySelectorAll('.ghost').forEach(g=>g.remove());
+  $('log').innerHTML='';
+  $('phasebar').innerHTML=PHASES.map(([n,t])=>`<div class="ph"><b>${n}</b>${t}</div>`).join('');
+  phase(-1);
+  /* input */
+  const re=tokenRe(MODE);
+  $('inBody').innerHTML=`<div class="file">/lab/ten-sentences-&lt;run_id&gt;/<b>input.txt</b><br>${TOTAL} B · 블록 1개 · 복제 3<div class="nodes"><span class="node on">hdfs1</span><span class="node on">hdfs2</span><span class="node on">hdfs3</span></div></div>`+
+    SPLITS.map(sp=>`<div class="split s${sp.id}"><div class="split-h"><span>split ${sp.id} · byte ${sp.start}–${sp.end-1}</span><span>→ Map ${sp.id}</span></div>`+
+      sp.lines.map(k=>{ let html='',last=0; LINES[k].replace(re,(m,off)=>{ html+=esc(LINES[k].slice(last,off))+`<span class="w" data-key="${esc(keyOf(m,MODE))}">${esc(m)}</span>`; last=off+m.length; return m; }); html+=esc(LINES[k].slice(last));
+        return `<div class="ln" id="ln-${k}"><span class="no">${k+1}</span><span>${html}</span></div>`; }).join('')+`</div>`).join('')+
+    `<div class="hint">6행은 184 B 경계에 걸쳐 있으나 split 0이 줄 끝까지 읽는다.</div>`;
+  /* map */
+  $('mapBody').innerHTML=SPLITS.map(sp=>`<div class="task m${sp.id}"><div class="task-h"><div>Map Task ${sp.id}<small>attempt_…_m_00000${sp.id}_0</small></div><span class="st" id="mst-${sp.id}">대기</span></div><div class="body">
+      <div class="lbl">stdin 현재 줄</div><div class="curline" id="cur-${sp.id}"></div>
+      <div class="lbl" id="mlbl-${sp.id}">stdout → 메모리 버퍼 (단어\\t1)</div><div class="mout" id="mout-${sp.id}"><div class="chips" id="buf-${sp.id}"></div></div>
+      <div class="disk" id="disk-${sp.id}"></div></div></div>`).join('');
+  /* shuffle */
+  $('shBody').innerHTML=Array.from({length:R},(_,r)=>`<div class="rtask"><div class="task-h"><div>Reduce Task ${r} 입력<small>파티션 P${r}만 가져옴</small></div><span class="st" id="sst-${r}">대기</span></div><div class="body" style="padding:8px">
+      <div class="fetch" id="fetch-${r}">${SPLITS.map(sp=>`<div class="fseg" id="fs-${r}-${sp.id}"><div class="seg-h"><span>M${sp.id}의 P${r} 세그먼트</span><span id="fsn-${r}-${sp.id}"></span></div><div class="chips"></div></div>`).join('')}</div>
+      <div class="lbl" id="glbl-${r}" style="display:none">merge 후 키별 그룹 (reducer.py의 stdin 순서)</div><div class="groups" id="grp-${r}"></div></div></div>`).join('');
+  /* reduce */
+  $('rdBody').innerHTML=Array.from({length:R},(_,r)=>`<div class="rcard"><div class="task-h"><div>Reduce Task ${r}<small>attempt_…_r_00000${r}_0</small></div><span class="st" id="rst-${r}">대기</span></div>
+      <div class="kv"><span>stdin</span><code id="rin-${r}">—</code></div>
+      <div class="kv"><span>previous</span><code id="rprev-${r}">None</code></div>
+      <div class="kv"><span>count</span><code id="rcnt-${r}">0</code></div>
+      <div class="kv"><span>stdout</span><code id="rout-${r}">—</code></div></div>`).join('')+
+    `<div class="hint">stdout으로 출력된 줄은 OutputFormat이 HDFS 파일에 기록한다.</div>`;
+  /* output */
+  $('outBody').innerHTML=`<div class="tree"><div class="d">📁 /lab/wordcount-&lt;run_id&gt;/</div>
+     <div class="i1" id="tmpdir">📁 _temporary/1/_temporary/</div>
+     <div class="i1 succ" id="succ">📄 _SUCCESS <span style="font-weight:400;color:#64748b">(0 B, 커밋 완료 표시)</span></div></div>`+
+    Array.from({length:R},(_,r)=>`<div class="pfile"><div class="ph2" id="pfh-${r}">📄 _temporary/…/attempt_…_r_00000${r}_0/part-0000${r}</div><div class="prows" id="pf-${r}"></div>
+      <div class="nodes" id="rep-${r}" style="padding:0 8px 8px;display:none"><span class="node on">hdfs1</span><span class="node on">hdfs2</span><span class="node on">hdfs3</span><span style="font-size:11px;color:#64748b;align-self:center">블록 복제 3</span></div></div>`).join('')+
+    `<div class="verify" id="verify"></div>`;
+  renderCode($('codeMap'),MAPCODE[MODE]); renderCode($('codeRed'),RCODE);
+  $('mapName').innerHTML=(MODE==='norm'?'wordcount_mapper.py':'mapper.py')+' <span>Map Task에서 실행</span>';
+  mapVars[0]={};mapVars[1]={};redVars[0]={};redVars[1]={}; drawVars();
+  narr('▶ 재생을 누르면 작업이 시작된다. 단어를 클릭하면 같은 키를 모든 단계에서 추적할 수 있다.');
+}
+
+/* ---- the job ---- */
+async function run(){
+  const my=RUN; const ck=()=>{ if(my!==RUN) throw RESET; };
+  const MC=['#2563eb','#0891b2'];
+  /* ① split */
+  await gate(my); phase(0);
+  document.querySelectorAll('.split').forEach(s=>s.animate([{boxShadow:'0 0 0 6px rgba(250,204,21,.7)'},{boxShadow:'0 0 0 0 rgba(250,204,21,0)'}],{duration:D(1400)}));
+  narr(`InputFormat이 <code>input.txt</code>(${TOTAL} B)를 split ${SPLITS.length}개로 나눈다. split 크기 = ${TOTAL} ÷ 2 = ${Math.floor(TOTAL/2)} B. 각 split은 Map Task 하나가 맡고, RecordReader가 <code>(byte offset, 줄)</code> 단위로 읽어 Python 프로세스의 stdin으로 넘긴다.`);
+  await phaseGate(my);
+
+  /* ② map (두 Task 병렬) */
+  phase(1);
+  narr(`Map Task 0과 Map Task 1이 동시에 실행된다. 각 Task는 <code>python3 ${MODE==='norm'?'wordcount_mapper.py':'mapper.py'}</code>를 띄우고, 줄을 읽을 때마다 단어마다 <code>단어\\t1</code>을 stdout으로 출력한다.`);
+  const L=MLINE[MODE];
+  const allChips=[[],[]];
+  await Promise.all(SPLITS.map(async sp=>{
+    const m=sp.id; $('mst-'+m).textContent='실행 중';
+    for(const k of sp.lines){
+      await gate(my);
+      document.querySelectorAll(`.s${m} .ln.cur`).forEach(e=>{e.classList.remove('cur');e.classList.add('read');});
+      $('ln-'+k).classList.add('cur'); $('cur-'+m).textContent=LINES[k];
+      mapVars[m]={line:LINES[k]}; drawVars(); hl($('codeMap'),[L.loop],'M'+m,MC[m]);
+      narr(`Map ${m}: ${k+1}행 <code>${esc(LINES[k])}</code>을 stdin에서 읽는다.`);
+      for(const w of $('ln-'+k).querySelectorAll('.w')){
+        await gate(my);
+        $('ln-'+k).querySelectorAll('.w.on').forEach(x=>x.classList.remove('on')); w.classList.add('on','used');
+        const key=w.dataset.key; mapVars[m].word=key; drawVars(); hl($('codeMap'),[L.word,L.print],'M'+m,MC[m]);
+        const c=mkChip(key,m); $('buf-'+m).appendChild(c); allChips[m].push(c);
+        narr(`Map ${m}: <code>${esc(w.textContent)}</code> → <code>${esc(key)}\\t1</code> 출력${MODE==='norm'&&w.textContent!==key?' (소문자로 정규화)':''}`);
+        await fly(w,c,my);
+      }
+      w_off(k);
+    }
+    document.querySelectorAll(`.s${m} .ln.cur`).forEach(e=>{e.classList.remove('cur');e.classList.add('read');});
+    $('cur-'+m).textContent='(EOF)'; $('mst-'+m).textContent='출력 '+allChips[m].length+'개';
+  }));
+  function w_off(k){ $('ln-'+k).querySelectorAll('.w.on').forEach(x=>x.classList.remove('on')); }
+  hl($('codeMap'),[],'');
+  narr(`Map 단계가 끝났다. Map 0은 ${allChips[0].length}개, Map 1은 ${allChips[1].length}개의 <code>(단어, 1)</code>을 메모리 버퍼에 쌓았다. 아직 합계는 계산되지 않았다.`);
+  await phaseGate(my);
+
+  /* ③ partition · sort · spill */
+  phase(2);
+  const ex='hadoop'; const exKey= MODE==='norm'?ex:'Hadoop'; const h=textHash(exKey);
+  narr(R===1 ? `HashPartitioner가 각 키의 파티션을 정한다. Reduce가 1개(R=1)이므로 <code>(hash & 0x7fffffff) % 1 = 0</code>, 즉 모든 키가 P0(→ Reduce 0)이다.`
+             : `HashPartitioner가 키마다 <code>(hash(key) & 0x7fffffff) % 2</code>를 계산한다. 예: hash("${exKey}") = ${h} → P${partOf(exKey,2)}. 같은 키는 어느 Map에서 나와도 같은 파티션이 되므로 같은 Reducer로 모인다.`);
+  for(const m of [0,1]) for(const c of allChips[m]) c.dataset.p=partOf(c.dataset.key,R);
+  await phaseGate(my);
+  narr(`각 Map Task가 버퍼를 <b>(파티션, 키)</b> 순으로 정렬해 로컬 디스크에 spill한다. 결과 파일 <code>file.out</code>과 위치 색인 <code>file.out.index</code>는 HDFS가 아니라 NodeManager의 <code>/data/yarn/local</code>에 저장된다. Combiner가 없으므로 같은 키의 1은 그대로 여러 개 남는다.`);
+  await Promise.all([0,1].map(m=>flip(allChips[m],()=>{
+    const box=$('mout-'+m); box.innerHTML='';
+    const order=allChips[m].map((c,i)=>[c,i]).sort((a,b)=> (a[0].dataset.p-b[0].dataset.p) || cmp(a[0].dataset.key,b[0].dataset.key) || (a[1]-b[1]));
+    for(let r=0;r<R;r++){ const seg=document.createElement('div'); seg.className='seg'; seg.dataset.p=r; const items=order.filter(o=>+o[0].dataset.p===r);
+      seg.innerHTML=`<div class="seg-h"><span>P${r} → Reduce ${r}</span><span>${items.length}개</span></div><div class="chips"></div>`; items.forEach(o=>seg.lastChild.appendChild(o[0])); box.appendChild(seg); }
+    $('mlbl-'+m).textContent='spill 파일 file.out (파티션별 · 키 정렬)';
+    $('disk-'+m).textContent='💾 /data/yarn/local/usercache/hadoop/appcache/application_…/output/attempt_…_m_00000'+m+'_0/file.out';
+    $('mst-'+m).textContent='완료';
+  },my)));
+  await phaseGate(my);
+
+  /* ④ shuffle */
+  phase(3);
+  const fetched=Array.from({length:R},()=>[]);
+  await Promise.all(Array.from({length:R},async(_,r)=>{
+    $('sst-'+r).textContent='fetch 중';
+    for(const m of [0,1]){
+      await gate(my);
+      const src=allChips[m].filter(c=>+c.dataset.p===r);
+      narr(`Reduce ${r}이 Map ${m} 노드의 ShuffleHandler(<code>mapreduce_shuffle</code>)에 HTTP로 요청하여 P${r} 세그먼트 ${src.length}개 레코드를 가져온다.`);
+      const dst=$(`fs-${r}-${m}`).querySelector('.chips'); $(`fsn-${r}-${m}`).textContent=src.length+'개';
+      const pairs=src.map(c=>{ const n=mkChip(c.dataset.key,m); n.dataset.p=r; dst.appendChild(n); n.style.visibility='hidden'; fetched[r].push(n); return [c,n]; });
+      await Promise.all(pairs.map(async([c,n],i)=>{ await sleep(D(i*45)); c.classList.add('fetched'); await fly(c,n,my); }));
+    }
+    $('sst-'+r).textContent='fetch 완료';
+  }));
+  narr(`Shuffle이 끝났다. Map 출력은 작업이 끝날 때까지 각 노드 로컬 디스크에 남아 있고(흐리게 표시), Reducer는 자기 파티션의 복사본을 받는다.`);
+  await phaseGate(my);
+
+  /* ⑤ merge · group */
+  phase(4);
+  narr(`Reducer가 받은 정렬 세그먼트들을 Merge Sort로 하나의 정렬 스트림으로 합친다. 그 결과 같은 키가 <b>연속</b>으로 놓이며, 이것이 reducer.py의 stdin 순서가 된다.`);
+  const groups=Array.from({length:R},()=>[]);
+  await Promise.all(Array.from({length:R},(_,r)=>flip(fetched[r],()=>{
+    const g=$('grp-'+r); g.innerHTML='';
+    const order=fetched[r].map((c,i)=>[c,i]).sort((a,b)=>cmp(a[0].dataset.key,b[0].dataset.key)||(a[1]-b[1]));
+    let cur=null;
+    for(const [c] of order){ if(!cur||cur.dataset.key!==c.dataset.key){ cur=document.createElement('span'); cur.className='grp'; cur.dataset.key=c.dataset.key; cur.innerHTML=`<b>${esc(c.dataset.key)}</b>`; if(trace===c.dataset.key) cur.classList.add('tr'); g.appendChild(cur); groups[r].push(cur);} cur.appendChild(c); }
+    $('fetch-'+r).style.display='none'; $('glbl-'+r).style.display='';
+    $('sst-'+r).textContent=`키 ${groups[r].length}개`;
+  },my,8)));
+  await phaseGate(my);
+
+  /* ⑥ reduce */
+  phase(5);
+  narr(`reducer.py가 정렬된 줄을 하나씩 읽는다. <code>word</code>가 <code>previous</code>와 같으면 <code>count</code>에 더하고, 달라지는 순간 이전 키의 합계를 출력한 뒤 <code>count</code>를 0으로 되돌린다.`);
+  const RC=['#16a34a','#15803d'];
+  await Promise.all(Array.from({length:R},async(_,r)=>{
+    $('rst-'+r).textContent='실행 중';
+    let prev=null, count=0;
+    const emit=async(k,v)=>{ $('rout-'+r).textContent=`${k}\\t${v}`; flash('rout-'+r);
+      const row=document.createElement('div'); row.className='orow new'; row.dataset.key=k; row.innerHTML=`${esc(k)}<span>${v}</span>`; if(trace===k) row.classList.add('tr');
+      $('pf-'+r).appendChild(row); await fly($('rout-'+r),row,my); };
+    for(const g of groups[r]){
+      g.classList.add('cur'); g.scrollIntoView?.({block:'nearest',inline:'nearest'});
+      for(const c of g.querySelectorAll('.chip')){
+        await gate(my);
+        c.classList.add('cur'); const k=c.dataset.key;
+        $('rin-'+r).textContent=`${k}\\t1`; flash('rin-'+r);
+        redVars[r].word=k;
+        if(prev!==null && k!==prev){
+          hl($('codeRed'),[7,8,9,10,11,12],'R'+r,RC[r]);
+          narr(`Reduce ${r}: <code>${esc(k)}</code> ≠ previous <code>${esc(prev)}</code> → <code>print("${esc(prev)}\\t${count}")</code> 후 count = 0`);
+          await emit(prev,count); count=0;
+        } else hl($('codeRed'),[6,7,11,12],'R'+r,RC[r]);
+        prev=k; count+=1;
+        $('rprev-'+r).textContent=JSON.stringify(prev); $('rcnt-'+r).textContent=count; flash('rcnt-'+r);
+        redVars[r].prev=prev; redVars[r].count=count; drawVars();
+        c.classList.remove('cur'); c.classList.add('consumed');
+      }
+      g.classList.remove('cur'); g.classList.add('done');
+    }
+    await gate(my);
+    hl($('codeRed'),[13,14],'R'+r,RC[r]);
+    if(prev!==null){ narr(`Reduce ${r}: stdin이 끝났으므로 마지막 키 <code>${esc(prev)}</code>의 합계 ${count}를 출력한다.`); await emit(prev,count); }
+    $('rst-'+r).textContent='완료'; $('rin-'+r).textContent='(EOF)';
+  }));
+  hl($('codeRed'),[],'');
+  await phaseGate(my);
+
+  /* ⑦ commit */
+  phase(6);
+  narr(`작업 커밋: 각 Reduce attempt 디렉터리의 파일이 최종 출력 경로로 옮겨지고 <code>_temporary</code>가 정리된다. 마지막으로 빈 파일 <code>_SUCCESS</code>가 생성된다. 출력은 HDFS 파일이므로 블록이 hdfs1·hdfs2·hdfs3에 3중 복제된다.`);
+  for(let r=0;r<R;r++){ const hEl=$('pfh-'+r); hEl.textContent=`📄 /lab/wordcount-<run_id>/part-0000${r}  (${$('pf-'+r).children.length}행)`; hEl.classList.add('final'); $('rep-'+r).style.display='flex'; }
+  $('tmpdir').classList.add('gone'); $('succ').style.display='block';
+  /* verify-windows.sh 검사 재현 */
+  const rows=[...document.querySelectorAll('.orow')].map(o=>[o.dataset.key,o.querySelector('span').textContent]);
+  const in0=[...$('pf-0').querySelectorAll('.orow')].map(o=>o.dataset.key+'\t'+o.querySelector('span').textContent);
+  const okH=in0.includes('hadoop\t4'), okT=in0.includes('the\t5');
+  const v=$('verify'); const pass=okH&&okT;
+  v.className='verify '+(pass?'pass':'fail');
+  v.innerHTML=`<b>verify-windows.sh 검사 재현</b> — <code>hdfs dfs -cat …/part-00000</code><br>`+
+    `grep -Fqx 'hadoop\\t4' → ${okH?'✔ 일치':'✘ 없음'}<br>grep -Fqx 'the\\t5' → ${okT?'✔ 일치':'✘ 없음'}<br>`+
+    (pass?'<b>PASS</b>':(R>1?'<b>FAIL</b> — R=2에서는 키가 part-00000과 part-00001로 나뉘므로 part-00000만 읽는 검사가 실패할 수 있다.':'<b>FAIL</b> — mapper.py는 대소문자·문장부호를 정규화하지 않아 <code>Hadoop</code>, <code>The</code>, <code>nodes.</code> 같은 다른 키가 생긴다.'));
+  narr(`완료. 서로 다른 키 ${rows.length}개, 합계 ${rows.reduce((s,[,n])=>s+ +n,0)}개 단어가 출력되었다. ${pass?'검증 스크립트의 <code>hadoop 4</code>, <code>the 5</code> 검사를 통과한다.':'검증 스크립트 검사 결과는 출력 폴더의 안내를 참고한다.'}`);
+  phase(7); document.querySelectorAll('.ph').forEach(p=>p.className='ph done');
+  setPlaying(false); turbo=false;
+}
+function flash(id){ const e=$(id); e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); setTimeout(()=>e.classList.remove('flash'),300); }
+
+function reset(){
+  RUN++; clearTimeout(timer); timer=null; waiters.forEach(w=>w.rej(RESET)); waiters=[];
+  turbo=false; setPlaying(false); MODE=$('selMapper').value; R=+$('selR').value; trace=null;
+  build(); run().catch(e=>{ if(e!==RESET) console.error(e); });
+}
+$('bReset').onclick=reset;
+$('bPlay').onclick=()=>{ setPlaying(!playing); if(playing) kick(); };
+$('bStep').onclick=()=>{ setPlaying(false); release(); };
+$('bEnd').onclick=()=>{ turbo=true; playing=true; $('bPlay').textContent='⏸ 일시정지'; release(); kick(); };
+$('speed').oninput=e=>{ speed=+e.target.value; $('spv').textContent=speed+'×'; };
+$('selMapper').onchange=reset; $('selR').onchange=reset;
+$('bClear').onclick=()=>{ trace=null; applyTrace(); };
+
+buildOverview();
+reset();
+</script>
+</body>
+</html>

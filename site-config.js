@@ -1,0 +1,1 @@
+window.COURSE.pdfLinks=false;
