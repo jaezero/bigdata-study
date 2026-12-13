@@ -7,3 +7,4 @@
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
 .sources .source-ref{overflow-wrap:anywhere;word-break:break-word}
+.week-number{white-space:nowrap}
