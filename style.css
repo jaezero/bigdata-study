@@ -8,3 +8,16 @@
 
 .sources .source-ref{overflow-wrap:anywhere;word-break:break-word}
 .week-number{white-space:nowrap}
+
+/* command-focus tab */
+.question-card h2{white-space:pre-wrap}
+.cmd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:var(--s4)}
+.cmd-card{border:1px solid var(--line);border-radius:var(--radius);padding:var(--s4);background:var(--canvas,var(--surface));display:flex;flex-direction:column;gap:var(--s3);min-width:0}
+.cmd-line{margin:0;background:#1e2622;color:#e7efe9;border-radius:6px;padding:10px 14px;overflow-x:auto;font:14px/1.5 Consolas,'D2Coding',monospace;white-space:pre-wrap;word-break:break-all}
+.cmd-facts{margin:0;display:grid;gap:var(--s2)}
+.cmd-facts dt{font-size:13px;font-weight:700;color:var(--accent)}
+.cmd-facts dd{margin:0;font-size:15px;line-height:1.6}
+.cmd-example{display:block;font:13px/1.5 Consolas,'D2Coding',monospace;background:var(--wash);border-radius:4px;padding:6px 8px;white-space:pre-wrap;word-break:break-all}
+.cmd-caution dd{color:var(--warning,#785524)}
+.cmd-top-actions{margin:var(--s4) 0 var(--s6)}
+.q-code{background:#1e2622;color:#e7efe9;border-radius:6px;padding:12px 16px;margin:-8px 0 var(--s4);overflow-x:auto;font:15px/1.55 Consolas,'D2Coding',monospace;white-space:pre}

@@ -24,6 +24,6 @@ add(4,'eda','w4',[9,15,16,17,18,19,20,21],`
 add(3,'quality','w3',[20,21,22,23],`
 WordCount 결과에서 Hadoop과 hadoop이 다른 단어로 따로 집계됐다. 3주차 품질 관점에서 먼저 할 일은?|분석 목적에 맞는 표기 통일 규칙(예: 소문자화)을 정하고 Mapper 전처리에 반영한다|두 결과 중 빈도가 작은 쪽을 이상치로 삭제한다~이상치 처리 문제가 아니라 표기 불일치다.|Reducer 수를 늘리면 자동으로 합쳐진다~병렬 수와 표기 통일은 무관하다.|HDFS 복제 계수를 높인다~복제는 장애 대비이지 값 정제가 아니다.|결과 파일을 그대로 두고 해석에서만 무시한다~규칙 없이 해석하면 집계가 틀린다.|정제는 규칙과 목적을 바탕으로 한다. 대소문자 차이는 같은 키로 모이도록 Map 단계 전에 통일해야 정확히 합산된다.
 `);
-const C=window.COURSE,rank=s=>s.id==='final-comprehensive'?0:/^week-/.test(s.id)?1:2;
+const C=window.COURSE,rank=s=>s.id==='final-comprehensive'?0:s.id==='command-22'?0.5:/^week-/.test(s.id)?1:2;
 C.examSets.sort((a,b)=>rank(a)-rank(b));
 })();
